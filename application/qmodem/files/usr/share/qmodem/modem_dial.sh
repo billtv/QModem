@@ -1282,6 +1282,19 @@ qmi_dial()
     done
 }
 
+# On an attached FM350-GL, reselecting the operator can interrupt the
+# data session as the modem switches from LTE back to standalone 5G.
+fm350_already_registered()
+{
+    [ "$manufacturer" = "fibocom" ] && [ "$platform" = "mediatek" ] &&
+        [ "$driver" = "rndis" ] || return 1
+    [ "$(uci -q get "qmodem.$modem_config.name")" = "fm350-gl" ] || return 1
+    cmd_dial_command "$at_port" 'AT+COPS?' |
+        grep -Eq '^[[:space:]]*\+COPS:[[:space:]]*0,[[:space:]]*[012],[[:space:]]*"[^"]+",[[:space:]]*[0-9]+' || return 1
+    cmd_dial_command "$at_port" 'AT+CGATT?' |
+        grep -Eq '^[[:space:]]*\+CGATT:[[:space:]]*1[[:space:]]*$'
+}
+
 at_dial()
 {
     if [ -z "$pdp_type" ];then
@@ -1289,7 +1302,11 @@ at_dial()
     fi
     [ -n "$apn" ] && apn_append=",\"$apn\"" || apn_append=""
     local at_command='AT+COPS=0,0'
-    tmp=$(cmd_dial_command "${at_port}" "${at_command}")
+    if fm350_already_registered; then
+        m_debug "FM350-GL already registered and attached, skipping operator selection"
+    else
+        tmp=$(cmd_dial_command "${at_port}" "${at_command}")
+    fi
     pdp_type=$(echo $pdp_type | tr 'a-z' 'A-Z')
     case $manufacturer in
         "quectel")

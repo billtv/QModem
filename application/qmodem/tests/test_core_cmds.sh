@@ -53,6 +53,48 @@ fm350_cgpaddr='+CGPADDR: 2,"10.3.4.136","0.0.0.0.0.0.0.0.24.141.77.91.197.17.80.
 [ "$(get_cgpaddr_ipv4 "$fm350_cgpaddr")" = '10.3.4.136' ]
 [ -z "$(get_cgpaddr_ipv4 '+CGPADDR: 1,"0.0.0.0",""')" ]
 
+# A registered FM350 must still configure and activate its data context.
+(
+    dial_file="$QMODEM_DIR/modem_dial.sh"
+    eval "$(get_function fm350_already_registered "$dial_file")"
+    eval "$(get_function at_dial "$dial_file")"
+    manufacturer=fibocom platform=mediatek driver=rndis modem_config=modem1
+    at_port=/dev/mock pdp_index=0 pdp_type=ipv4v6 apn=internet
+    ppp_auth_command= nat_cfg= model=fm350-gl
+    m_debug() { :; }
+    uci() { [ "$*" = "-q get qmodem.modem1.name" ] && echo "$model"; }
+    # Keep writes visible on fd 3 even when the dialer captures the AT reply.
+    at() {
+        case "$2" in
+            'AT+COPS?') printf '%s\r\n' "$cops" ;;
+            'AT+CGATT?') printf '%s\r\n' "$attach" ;;
+            *) printf '%s\n' "$2" >&3 ;;
+        esac
+    }
+    activate='AT+CGDCONT=0,"IPV4V6","internet"
+AT+CGACT=1,0'
+    reselect="AT+COPS=0,0
+$activate"
+    check_dial() {
+        cops=$1 attach=$2
+        actual=$(at_dial 3>&1)
+        [ "$actual" = "$3" ] || {
+            echo "Unexpected $model dial sequence for $cops / $attach: $actual" >&2
+            exit 1
+        }
+    }
+    nr='+COPS:0,0,"Carrier",11'
+    check_dial "$nr" '+CGATT: 1' "$activate"
+    check_dial '+COPS: 0,2,"00101",7' '+CGATT:1' "$activate"
+    check_dial '+COPS: 1,2,"00101",7' '+CGATT:1' "$reselect"
+    check_dial '+COPS: 0' '+CGATT:1' "$reselect"
+    check_dial 'ERROR' '+CGATT:1' "$reselect"
+    check_dial "$nr" 'ERROR' "$reselect"
+    check_dial "$nr" '+CGATT: 0' "$reselect"
+    model=other
+    check_dial "$nr" '+CGATT: 1' "$reselect"
+)
+
 eval "$(get_function fibocom_get_carrier "$FIBOCOM_FILE")"
 platform=mediatek
 at_port=/dev/ttyUSB6
