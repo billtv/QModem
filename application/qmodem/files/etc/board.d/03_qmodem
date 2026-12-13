@@ -31,7 +31,9 @@ HC,HC-G80*)
 	ucidef_add_qmodem_slot m2_u2 type usb slot 1-1.1 ethernet_5g cpewan0
 	ucidef_add_qmodem_slot m2_u3 type usb slot 2-1 ethernet_5g cpewan0
 	;;
-huasifei,wh3000-pro)
+huasifei,wh3000-pro|\
+huasifei,wh3000-pro-emmc|\
+huasifei,wh3000-pro-nand)
 	ucidef_add_qmodem_slot 5g0 type usb slot 2-1.4 alias wwan0 gpio modem_power gpio_up 0 gpio_down 1 default_metric 6
 	;;
 huasifei,ws1610)
